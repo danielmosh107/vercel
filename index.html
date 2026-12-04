@@ -8,7 +8,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <meta name="description" content="דופק: מאמן כושר אישי בעברית">
-<meta name="dofek-version" content="2026-12-04-auto">
+<meta name="dofek-version" content="2026-12-04-geo">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Secular+One&display=swap">
 <style>
 /* Layout: one centered column (max 640px). Bottom tab bar.
@@ -2188,15 +2188,20 @@ dl{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shd);border-radius:18p
     gps = { title: title, i: i, st: 'ready', acc: 0, ms: 0, t0: 0, m: 0, last: null, pts: [], watch: null, timer: null, err: '', hr: 0, hrs: [], hrDev: null, hrMsg: '', lock: null, done: false, avgIn: '', manual: false, mKm: '', mMin: '' };
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (gps) gps.lock = l; }, function () {}); } catch (e) {}
     if (!navigator.geolocation) { gps.err = 'nogeo'; }
-    else {
-      try {
-        gps.watch = navigator.geolocation.watchPosition(onPos, function (e) { if (!gps) return; gps.err = e && e.code === 1 ? 'denied' : 'weak'; render(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-      } catch (e2) { gps.err = 'nogeo'; }
-    }
+    else { var ok = false; try { ok = localStorage.getItem('dofek-geo-ok') === '1'; } catch (e3) {} if (ok) gpsWatch(); }
     state.tab = 'gps'; render(); window.scrollTo(0, 0);
+  }
+  function gpsWatch() {
+    if (!gps) return;
+    try { if (gps.watch != null) navigator.geolocation.clearWatch(gps.watch); } catch (e) {}
+    gps.err = ''; gps.asked = true;
+    try {
+      gps.watch = navigator.geolocation.watchPosition(onPos, function (e) { if (!gps) return; gps.err = e && e.code === 1 ? 'denied' : 'weak'; render(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    } catch (e2) { gps.err = 'nogeo'; }
   }
   function onPos(pos) {
     if (!gps) return;
+    if (!gps.okSeen) { gps.okSeen = true; gps.asked = true; try { localStorage.setItem('dofek-geo-ok', '1'); } catch (e) {} if (gps.err) { gps.err = ''; render(); } }
     var c = pos.coords, pt = { lat: c.latitude, lon: c.longitude, t: pos.timestamp || Date.now() };
     gps.acc = Math.round(c.accuracy || 0); if (gps.err === 'weak') gps.err = '';
     if (gps.st !== 'run') { gps.last = null; upd(); return; }
@@ -2294,6 +2299,25 @@ dl{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shd);border-radius:18p
         h('label', { style: 'display:grid;gap:4px;margin-top:14px' }, 'דופק ממוצע (מהשעון או מהחגורה)', avgI),
         g.msg ? h('p', { style: 'margin-top:8px' }, g.msg) : null,
         h('button', { type: 'button', class: 'btn primary bigbtn', onclick: gpsSave }, 'שמור את הריצה ✓')));
+    }
+    if (!g.asked && !g.err) {
+      return h('div', { class: 'wrap' }, top, h('div', { class: 'runcard' },
+        h('h2', null, 'רגע לפני: צריך את המיקום שלך 📍'),
+        h('p', { style: 'margin-top:10px' }, 'כדי למדוד מרחק וקצב, דופק משתמש ב־GPS של הטלפון. המיקום נשאר בטלפון שלך ולא נשלח לאף אחד.'),
+        h('p', { style: 'margin-top:10px' }, h('strong', null, 'בחלון שיופיע עכשיו, לחץ "אפשר".'), ' צריך לאשר רק פעם אחת.'),
+        h('button', { type: 'button', class: 'btn primary bigbtn', onclick: function () { gpsWatch(); render(); } }, 'אפשר מיקום והמשך'),
+        h('button', { type: 'button', class: 'how', style: 'margin-top:14px', onclick: function () { g.manual = true; render(); } }, 'מעדיף לרשום ריצה ידנית')));
+    }
+    if (g.err === 'denied' && WEB) {
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+      var stepsL = ios ? ['פותחים את אפליקציית "הגדרות" ← "פרטיות ואבטחה" ← "שירותי מיקום", ומוודאים שזה מופעל.', 'באותו מסך גוללים ל־"אתרים ב־Safari" ובוחרים "בזמן השימוש ביישום".', 'חוזרים לכאן. בשורת הכתובת של ספארי לוחצים על הסמל שמשמאל לכתובת ← "הגדרות אתר" ← "מיקום" ← "אפשר".', 'לוחצים "נסה שוב".']
+        : ['בכרום לוחצים על הסמל שמשמאל לכתובת ← "הרשאות" ← "מיקום" ← "אפשר".', 'מוודאים שהמיקום בטלפון מופעל (מושכים את התפריט מלמעלה, סמל "מיקום").', 'לוחצים "נסה שוב".'];
+      return h('div', { class: 'wrap' }, top, h('div', { class: 'runcard' },
+        h('h2', null, 'הטלפון חסם את המיקום'),
+        h('p', { style: 'margin-top:8px' }, 'בלי מיקום אי אפשר למדוד מרחק. ככה פותחים את זה, פעם אחת:'),
+        h('ol', { style: 'margin:12px 0 0;padding-inline-start:22px;display:grid;gap:8px' }, stepsL.map(function (t) { return h('li', null, t); })),
+        h('button', { type: 'button', class: 'btn primary bigbtn', onclick: function () { gpsWatch(); render(); } }, 'נסה שוב'),
+        h('button', { type: 'button', class: 'how', style: 'margin-top:14px', onclick: function () { g.manual = true; render(); } }, 'בינתיים, רשום ריצה ידנית')));
     }
     var errTxt = { denied: WEB ? 'אין גישה למיקום. כדי למדוד מרחק צריך לאשר לאפליקציה גישה למיקום בהגדרות הטלפון או הדפדפן.' : 'מדידת מרחק ב־GPS לא זמינה כשהאפליקציה פתוחה בתוך Claude. בינתיים אפשר לרשום את הריצה ידנית.', nogeo: 'המדידה במיקום לא זמינה כאן. אפשר לרשום את הריצה ידנית.', weak: 'עדיין אין אות GPS. כדאי לצאת לשטח פתוח ולחכות כמה שניות.' }[g.err];
     var sec2 = elapsed();
