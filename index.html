@@ -8,7 +8,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <meta name="description" content="דופק: מאמן כושר אישי בעברית">
-<meta name="dofek-version" content="2026-12-04-geo">
+<meta name="dofek-version" content="2026-12-04-backup">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Secular+One&display=swap">
 <style>
 /* Layout: one centered column (max 640px). Bottom tab bar.
@@ -339,7 +339,7 @@ dl{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shd);border-radius:18p
     off: 'הסנכרון בין מכשירים לא זמין כאן. כדי להפעיל אותו פתח את האפליקציה דרך claude.ai עם החשבון שלך. בינתיים הנתונים נשמרים במכשיר הזה.'
   };
   var WEB = !!window.DOFEK_WEB;
-  if (WEB) CLOUD_TXT.off = 'גרסת בדיקה: הנתונים נשמרים רק במכשיר ובדפדפן הזה. החלפת מכשיר או ניקוי הדפדפן ימחקו אותם.';
+  if (WEB) CLOUD_TXT.off = 'גרסת בדיקה: הנתונים נשמרים רק במכשיר ובדפדפן הזה. החלפת מכשיר או ניקוי הדפדפן ימחקו אותם, אז כדאי לגבות (למטה בדף הזה, "גיבוי הנתונים שלך").';
   function setCloud(st) { cloud.st = st; var el = document.getElementById('cloudNote'); if (el) { el.textContent = CLOUD_TXT[st]; el.setAttribute('data-st', st); } }
   function pushSoon() {
     if (!cloud.ref || !cloud.ready) return;
@@ -1796,6 +1796,7 @@ dl{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shd);border-radius:18p
       isRun ? runnerPanel(p, rw, plan) : null,
       plan.adapt ? h('div', { class: 'notice adaptnote' }, h('strong', null, 'התאמה אוטומטית: '), plan.adapt.reason) : null,
       lastBan ? h('div', { class: 'notice adaptnote', 'aria-live': 'polite' }, h('p', null, 'הסרתי את ' + lastBan.name + ' מהאימונים שלך, והוא לא יופיע שוב.'), h('button', { type: 'button', class: 'how', style: 'margin-top:8px', onclick: function () { state.banned = (state.banned || []).filter(function (x) { return x !== lastBan.id; }); lastBan = null; save(); render(); } }, 'בטל')) : null,
+      backupNudge(),
       readyCard(todayS),
       weekSummary(p),
       list,
@@ -1892,6 +1893,7 @@ dl{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shd);border-radius:18p
       ['איך מכניסים את האימונים ליומן?', 'במסך "השבוע" לוחצים "הוסף את האימונים ליומן", בוחרים שעה, ולכל אימון יש כפתור שמוסיף אותו ליומן.'],
       ['איפה רואים כמה התקדמתי?', 'בלשונית "התקדמות" רואים כמה אימונים עשית בכל שבוע, ורצף השבועות שלך.'],
       ['המידע שלי שמור?', WEB ? 'בגרסת הבדיקה המידע נשמר רק בטלפון ובדפדפן האלה. אם מוחקים את נתוני הדפדפן או עוברים לטלפון אחר, המידע לא עובר.' : 'המידע נשמר בחשבון שלך ומסונכרן בין המכשירים.'],
+      ['איך לא מאבדים את הנתונים כשמחליפים טלפון?', WEB ? 'בלשונית "פרופיל" לוחצים "גבה את הנתונים שלי" ושומרים את הקובץ, למשל בקבצים, בדרייב או בוואטסאפ לעצמך. בטלפון החדש פותחים את דופק, עוברים את השאלון בקצרה, ובפרופיל לוחצים "שחזר מגיבוי" ובוחרים את הקובץ.' : 'הנתונים נשמרים בחשבון שלך ועוברים לבד בין מכשירים.'],
       ['איך מתחילים מחדש?', 'בלשונית "פרופיל", למטה: "התחלה מחדש עם השאלון".']
     ];
   }
@@ -1982,6 +1984,67 @@ dl{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shd);border-radius:18p
     var m = p.gm || 60;
     return { sessions: [{ title: 'שיעור ריקוד או זומבה', min: m, day: 3, items: ['חימום של השיעור: לא לדלג, גם אם מאחרים', 'שיעור ' + m + ' דקות. לשתות בהפסקות', 'בסוף: מתיחות קלות לשוקיים, לירכיים ולכתפיים'] }],
       notes: ['שיעור ריקוד נחשב אימון אירובי לכל דבר. אם עשית אותו, אפשר לוותר באותו שבוע על אימון ריצה קל אחד.'], warn: [] };
+  }
+
+  /* ---------- backup and restore (website version keeps data only on this phone) ---------- */
+  var bkMsg = '', bkConfirm = null;
+  function lastBackup() { try { return localStorage.getItem('dofek-last-backup') || ''; } catch (e) { return ''; } }
+  function doBackup() {
+    var d = snapData(); d.app = 'dofek'; d.backupAt = todayISO();
+    var name = 'dofek-backup-' + todayISO() + '.json', text = JSON.stringify(d);
+    function mark(m) { try { localStorage.setItem('dofek-last-backup', todayISO()); } catch (e) {} bkMsg = m; var y = window.scrollY; render(); window.scrollTo(0, y); }
+    var file = null;
+    try { file = new File([text], name, { type: 'application/json' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'גיבוי דופק' }).then(function () { mark('הגיבוי נשמר. שמור אותו במקום בטוח, למשל בקבצים, בדרייב או בוואטסאפ לעצמך.'); }, function () {});
+      return;
+    }
+    try {
+      var url = URL.createObjectURL(new Blob([text], { type: 'application/json' })), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      mark('קובץ הגיבוי ירד לתיקיית ההורדות: ' + name);
+    } catch (e2) { bkMsg = 'לא הצלחתי ליצור קובץ גיבוי בטלפון הזה.'; render(); }
+  }
+  function readBackup(file) {
+    var r = new FileReader();
+    r.onload = function () {
+      var d = null; try { d = JSON.parse(r.result); } catch (e) {}
+      if (!d || typeof d !== 'object' || !d.profile) { bkMsg = 'הקובץ הזה לא נראה כמו גיבוי של דופק.'; render(); return; }
+      bkConfirm = d; bkMsg = ''; render();
+    };
+    r.readAsText(file);
+  }
+  function backupBox() {
+    if (!WEB) return null;
+    var lb = lastBackup(), pick = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', 'aria-label': 'בחר קובץ גיבוי' });
+    pick.addEventListener('change', function () { if (pick.files && pick.files[0]) readBackup(pick.files[0]); });
+    var body = [h('h3', null, 'גיבוי הנתונים שלך'),
+      h('p', { class: 'muted', style: 'margin:6px 0 10px' }, 'בגרסה הזאת כל הנתונים נשמרים רק בטלפון. כדי לא לאבד אותם, כשמחליפים טלפון או מנקים את הדפדפן, כדאי לגבות פעם בכמה שבועות.'),
+      h('p', { style: 'margin-bottom:6px' }, lb ? 'גיבוי אחרון: ' + fmtDate(lb) : 'עוד לא גיבית.')];
+    if (bkConfirm) {
+      var c = bkConfirm;
+      body.push(h('div', { class: 'notice', style: 'margin-top:8px' },
+        h('p', null, 'נמצא גיבוי' + (c.backupAt ? ' מ־' + fmtDate(c.backupAt) : '') + ' של ' + (c.profile.name || 'משתמש') + '. שחזור יחליף את כל מה שיש עכשיו בטלפון הזה.'),
+        h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { type: 'button', class: 'btn primary', onclick: function () { bkConfirm = null; adopt(c); state.at = Date.now(); save(); bkMsg = 'השחזור הצליח. כל הנתונים חזרו.'; state.tab = 'me'; render(); } }, 'כן, שחזר'),
+          h('button', { type: 'button', class: 'btn ghost', onclick: function () { bkConfirm = null; render(); } }, 'ביטול'))));
+    } else {
+      body.push(h('button', { type: 'button', class: 'btn primary bigbtn', onclick: doBackup }, 'גבה את הנתונים שלי'));
+      body.push(h('button', { type: 'button', class: 'btn ghost bigbtn', onclick: function () { pick.click(); } }, 'שחזר מגיבוי'));
+      body.push(pick);
+    }
+    if (bkMsg) body.push(h('p', { style: 'margin-top:10px', 'aria-live': 'polite' }, bkMsg));
+    return h('div', { class: 'chartbox', style: 'margin-top:18px' }, body);
+  }
+  function backupNudge() {
+    if (!WEB || !state.profile) return null;
+    var lb = lastBackup(), has = Object.keys(state.done || {}).length >= 4;
+    if (!has) return null;
+    var days = lb ? Math.round((parseISO(todayISO()) - parseISO(lb)) / 86400000) : 999;
+    if (days < 21) return null;
+    return h('div', { class: 'notice adaptnote' }, h('strong', null, 'כדאי לגבות: '), lb ? 'עברו ' + days + ' ימים מהגיבוי האחרון.' : 'עוד לא גיבית את הנתונים שלך.', ' ',
+      h('button', { type: 'button', class: 'how', onclick: function () { state.tab = 'me'; render(); setTimeout(function () { var b = [].filter.call(document.querySelectorAll('h3'), function (x) { return x.textContent === 'גיבוי הנתונים שלך'; })[0]; if (b) b.scrollIntoView({ block: 'center' }); }, 50); } }, 'לגיבוי'));
   }
 
   /* ---------- swap one exercise, or the whole workout ---------- */
@@ -2863,6 +2926,7 @@ dl{border:2px solid var(--ink);box-shadow:3px 3px 0 var(--shd);border-radius:18p
       h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { type: 'button', class: 'btn primary', onclick: function () { state.tab = 'week'; render(); window.scrollTo(0, 0); } }, 'הצג את התוכנית'),
         reset),
+      backupBox(),
       privacyBox(),
       sourcesNote(),
       legalNote(true));
